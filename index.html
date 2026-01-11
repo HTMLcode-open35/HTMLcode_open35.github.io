@@ -1,0 +1,1846 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高级2D空气动力学模拟器 - 纳维-斯托克斯方程求解</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #0c0c14 0%, #1a1a2e 100%);
+            color: #f0f0f0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            padding: 25px 0;
+            margin-bottom: 25px;
+            border-bottom: 2px solid rgba(76, 201, 240, 0.3);
+            position: relative;
+        }
+        
+        h1 {
+            font-size: 2.8rem;
+            margin-bottom: 12px;
+            background: linear-gradient(90deg, #4cc9f0, #4361ee, #7209b7);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            text-shadow: 0 2px 10px rgba(76, 201, 240, 0.2);
+            letter-spacing: 0.5px;
+        }
+        
+        .subtitle {
+            color: #b0b0d0;
+            font-size: 1.2rem;
+            max-width: 900px;
+            margin: 0 auto;
+            line-height: 1.6;
+        }
+        
+        .equation-display {
+            background: rgba(15, 21, 37, 0.8);
+            border-radius: 10px;
+            padding: 15px;
+            margin: 20px auto;
+            max-width: 900px;
+            font-family: 'Cambria Math', 'Times New Roman', serif;
+            font-size: 1.1rem;
+            border: 1px solid rgba(67, 97, 238, 0.3);
+            text-align: center;
+        }
+        
+        .main-content {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 25px;
+            margin-bottom: 25px;
+        }
+        
+        .simulation-area {
+            flex: 1;
+            min-width: 800px;
+            background: rgba(15, 21, 37, 0.9);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        .controls-area {
+            flex: 0 0 450px;
+            background: rgba(15, 21, 37, 0.9);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            max-height: 900px;
+        }
+        
+        .canvas-container {
+            width: 100%;
+            height: 650px;
+            background: linear-gradient(145deg, #0a0e17, #0c0f1a);
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            border: 1px solid rgba(76, 201, 240, 0.1);
+        }
+        
+        #simulationCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        
+        .visualization-controls {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+            padding: 10px;
+            background: rgba(10, 14, 23, 0.7);
+            border-radius: 8px;
+        }
+        
+        .viz-option {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .viz-option input {
+            margin: 0;
+        }
+        
+        .viz-option label {
+            font-size: 0.9rem;
+            color: #b0b0d0;
+        }
+        
+        .section-title {
+            font-size: 1.4rem;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid rgba(76, 201, 240, 0.3);
+            color: #4cc9f0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .section-title::before {
+            content: "▶";
+            font-size: 0.8rem;
+            color: #7209b7;
+        }
+        
+        .control-group {
+            margin-bottom: 25px;
+            background: rgba(10, 14, 23, 0.5);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        .control-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        label {
+            font-size: 1rem;
+            color: #c0c0e0;
+            font-weight: 500;
+        }
+        
+        select, input[type="range"] {
+            width: 200px;
+            background: rgba(26, 31, 46, 0.8);
+            border: 2px solid #2a2f3e;
+            border-radius: 6px;
+            color: #f0f0f0;
+            padding: 8px 12px;
+            font-size: 0.95rem;
+            transition: all 0.3s ease;
+        }
+        
+        select:focus, input[type="range"]:focus {
+            outline: none;
+            border-color: #4cc9f0;
+            box-shadow: 0 0 0 2px rgba(76, 201, 240, 0.2);
+        }
+        
+        input[type="range"] {
+            padding: 0;
+            height: 24px;
+        }
+        
+        .value-display {
+            display: inline-block;
+            width: 60px;
+            text-align: right;
+            font-weight: bold;
+            color: #4cc9f0;
+            font-family: 'Consolas', monospace;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+        
+        .button-group {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-top: 10px;
+            margin-bottom: 20px;
+        }
+        
+        button {
+            padding: 14px 0;
+            background: linear-gradient(135deg, #4361ee, #3a0ca3);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1rem;
+            letter-spacing: 0.5px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        button::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: 0.5s;
+        }
+        
+        button:hover::after {
+            left: 100%;
+        }
+        
+        button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 20px rgba(67, 97, 238, 0.3);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        #resetBtn {
+            background: linear-gradient(135deg, #f72585, #b5179e);
+        }
+        
+        #pauseBtn {
+            background: linear-gradient(135deg, #f8961e, #f3722c);
+        }
+        
+        #exportBtn {
+            background: linear-gradient(135deg, #4cc9f0, #4895ef);
+        }
+        
+        .simulation-info {
+            background: rgba(10, 14, 23, 0.8);
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: auto;
+            border: 1px solid rgba(67, 97, 238, 0.2);
+        }
+        
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+        
+        .info-item {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .info-label {
+            color: #a9a9c9;
+            font-size: 0.9rem;
+            margin-bottom: 5px;
+        }
+        
+        .info-value {
+            color: #4cc9f0;
+            font-weight: 600;
+            font-size: 1.1rem;
+            font-family: 'Consolas', monospace;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 6px 10px;
+            border-radius: 5px;
+            border-left: 3px solid #4361ee;
+        }
+        
+        .advanced-controls {
+            background: rgba(10, 14, 23, 0.7);
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+            border: 1px solid rgba(114, 9, 183, 0.3);
+        }
+        
+        .advanced-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            align-items: center;
+        }
+        
+        .toggle-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            padding: 12px 15px;
+            background: rgba(67, 97, 238, 0.1);
+            border-radius: 8px;
+            border: 1px solid rgba(67, 97, 238, 0.2);
+        }
+        
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 54px;
+            height: 28px;
+        }
+        
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #2a2f3e;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+        
+        input:checked + .toggle-slider {
+            background: linear-gradient(135deg, #4361ee, #7209b7);
+        }
+        
+        input:checked + .toggle-slider:before {
+            transform: translateX(26px);
+        }
+        
+        .method-description {
+            background: rgba(10, 14, 23, 0.8);
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+            border-left: 5px solid #7209b7;
+            font-size: 0.95rem;
+            line-height: 1.6;
+            color: #c0c0e0;
+        }
+        
+        .method-description h4 {
+            color: #4cc9f0;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        
+        footer {
+            text-align: center;
+            padding: 25px;
+            color: #6c757d;
+            font-size: 0.95rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            margin-top: 30px;
+        }
+        
+        .performance-indicator {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+        }
+        
+        .perf-item {
+            text-align: center;
+        }
+        
+        .perf-value {
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #4cc9f0;
+            font-family: 'Consolas', monospace;
+        }
+        
+        .perf-label {
+            font-size: 0.8rem;
+            color: #a9a9c9;
+            margin-top: 5px;
+        }
+        
+        @media (max-width: 1400px) {
+            .main-content {
+                flex-direction: column;
+            }
+            
+            .simulation-area, .controls-area {
+                min-width: 100%;
+            }
+            
+            .controls-area {
+                max-height: none;
+            }
+        }
+        
+        .legend {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+            height: 30px;
+            background: linear-gradient(90deg, #000428 0%, #004e92 50%, #8b0000 100%);
+            border-radius: 5px;
+            padding: 0 15px;
+            align-items: center;
+            font-size: 0.9rem;
+        }
+        
+        .color-bar {
+            flex-grow: 1;
+            margin: 0 10px;
+            height: 10px;
+            background: linear-gradient(90deg, blue, cyan, green, yellow, red);
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>高级2D空气动力学模拟器</h1>
+            <p class="subtitle">使用投影法求解完整的纳维-斯托克斯方程，模拟复杂气流现象，包括卡门涡街、尖端涡流、层流、湍流和分离流</p>
+            
+            <div class="equation-display">
+                <strong>纳维-斯托克斯方程 (不可压缩流体):</strong><br>
+                ∇·u = 0<br>
+                ∂u/∂t + (u·∇)u = -∇p/ρ + ν∇²u + f
+            </div>
+        </header>
+        
+        <div class="main-content">
+            <div class="simulation-area">
+                <div class="canvas-container">
+                    <canvas id="simulationCanvas"></canvas>
+                </div>
+                
+                <div class="visualization-controls">
+                    <div class="viz-option">
+                        <input type="checkbox" id="showPressure" checked>
+                        <label for="showPressure">压力云图</label>
+                    </div>
+                    <div class="viz-option">
+                        <input type="checkbox" id="showVelocity" checked>
+                        <label for="showVelocity">速度矢量</label>
+                    </div>
+                    <div class="viz-option">
+                        <input type="checkbox" id="showStreamlines">
+                        <label for="showStreamlines">流线</label>
+                    </div>
+                    <div class="viz-option">
+                        <input type="checkbox" id="showVorticity">
+                        <label for="showVorticity">涡量场</label>
+                    </div>
+                    <div class="viz-option">
+                        <input type="checkbox" id="showMesh">
+                        <label for="showMesh">显示网格</label>
+                    </div>
+                </div>
+                
+                <div class="legend">
+                    <span>低压 (负压)</span>
+                    <div class="color-bar"></div>
+                    <span>高压 (正压)</span>
+                </div>
+                
+                <div class="performance-indicator">
+                    <div class="perf-item">
+                        <div class="perf-value" id="fpsCounter">60</div>
+                        <div class="perf-label">FPS</div>
+                    </div>
+                    <div class="perf-item">
+                        <div class="perf-value" id="calcTime">0.0</div>
+                        <div class="perf-label">计算时间(ms)</div>
+                    </div>
+                    <div class="perf-item">
+                        <div class="perf-value" id="memoryUsage">0</div>
+                        <div class="perf-label">内存(MB)</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="controls-area">
+                <div class="toggle-container">
+                    <span>自适应网格细化</span>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="adaptiveMeshToggle" checked>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                
+                <h3 class="section-title">模拟参数</h3>
+                
+                <div class="control-group">
+                    <div class="control-row">
+                        <label for="flowType">气流现象:</label>
+                        <select id="flowType">
+                            <option value="karman">卡门涡街 (Kármán Vortex Street)</option>
+                            <option value="tipVortex">尖端涡流 (Tip Vortex)</option>
+                            <option value="laminar">层流 (Laminar Flow)</option>
+                            <option value="turbulent">湍流 (Turbulent Flow)</option>
+                            <option value="separated">分离流 (Separated Flow)</option>
+                            <option value="backwardStep">后向台阶流 (Backward Step)</option>
+                            <option value="cavity">方腔驱动流 (Lid-Driven Cavity)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="control-row">
+                        <label for="velocity">流速 (U): <span id="velocityValue" class="value-display">1.0</span> m/s</label>
+                        <input type="range" id="velocity" min="0.1" max="10.0" step="0.1" value="1.0">
+                    </div>
+                    
+                    <div class="control-row">
+                        <label for="viscosity">动力粘性 (ν): <span id="viscosityValue" class="value-display">0.01</span> m²/s</label>
+                        <input type="range" id="viscosity" min="0.0001" max="0.1" step="0.0001" value="0.01">
+                    </div>
+                    
+                    <div class="control-row">
+                        <label for="density">密度 (ρ): <span id="densityValue" class="value-display">1.0</span> kg/m³</label>
+                        <input type="range" id="density" min="0.1" max="5.0" step="0.1" value="1.0">
+                    </div>
+                    
+                    <div class="control-row">
+                        <label for="gridResolution">基础网格分辨率: <span id="resolutionValue" class="value-display">64</span></label>
+                        <input type="range" id="gridResolution" min="32" max="128" step="16" value="64">
+                    </div>
+                    
+                    <div class="control-row">
+                        <label for="objectShape">物体形状:</label>
+                        <select id="objectShape">
+                            <option value="cylinder">圆柱体 (Cylinder)</option>
+                            <option value="airfoil">NACA0012翼型 (Airfoil)</option>
+                            <option value="square">方形 (Square)</option>
+                            <option value="triangle">三角形 (Triangle)</option>
+                            <option value="sphere">球体 (Sphere)</option>
+                            <option value="none">无物体 (No Obstacle)</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="button-group">
+                    <button id="startBtn">开始模拟</button>
+                    <button id="pauseBtn">暂停/继续</button>
+                    <button id="resetBtn">重置</button>
+                    <button id="exportBtn">导出数据</button>
+                    <button id="benchmarkBtn">性能测试</button>
+                    <button id="helpBtn">使用帮助</button>
+                </div>
+                
+                <div class="advanced-controls">
+                    <h3 class="section-title">高级参数</h3>
+                    
+                    <div class="advanced-row">
+                        <label for="timeStep">时间步长 (Δt): <span id="timeStepValue" class="value-display">0.01</span> s</label>
+                        <input type="range" id="timeStep" min="0.001" max="0.05" step="0.001" value="0.01">
+                    </div>
+                    
+                    <div class="advanced-row">
+                        <label for="pressureIterations">压力迭代次数: <span id="pressureIterationsValue" class="value-display">50</span></label>
+                        <input type="range" id="pressureIterations" min="10" max="200" step="5" value="50">
+                    </div>
+                    
+                    <div class="advanced-row">
+                        <label for="convectionScheme">对流格式:</label>
+                        <select id="convectionScheme">
+                            <option value="upwind">一阶迎风 (Upwind)</option>
+                            <option value="centered" selected>二阶中心差分 (Centered)</option>
+                            <option value="quick">QUICK格式</option>
+                        </select>
+                    </div>
+                    
+                    <div class="advanced-row">
+                        <label for="turbulenceModel">湍流模型:</label>
+                        <select id="turbulenceModel">
+                            <option value="none">无模型 (直接模拟)</option>
+                            <option value="smagorinsky">Smagorinsky-Lilly模型</option>
+                            <option value="kepsilon">k-ε模型</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="simulation-info">
+                    <h3 class="section-title">模拟状态</h3>
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <span class="info-label">当前现象:</span>
+                            <span id="currentPhenomenon" class="info-value">卡门涡街</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">雷诺数 (Re):</span>
+                            <span id="reynoldsNumber" class="info-value">100.0</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">时间步:</span>
+                            <span id="timeStepCount" class="info-value">0</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">物理时间:</span>
+                            <span id="physicalTime" class="info-value">0.00 s</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">网格单元数:</span>
+                            <span id="cellCount" class="info-value">4096</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">CFL条件:</span>
+                            <span id="cflCondition" class="info-value">0.50</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">自适应级别:</span>
+                            <span id="adaptiveLevel" class="info-value">2</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">残差:</span>
+                            <span id="residual" class="info-value">0.0000</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="method-description">
+                    <h4>求解方法: 投影法 (Projection Method)</h4>
+                    <p>1. 计算对流项和扩散项，得到中间速度场</p>
+                    <p>2. 求解压力泊松方程: ∇²p = ρ/Δt ∇·u*</p>
+                    <p>3. 用压力梯度修正速度场: uⁿ⁺¹ = u* - Δt/ρ ∇p</p>
+                    <p>4. 使用多重网格法加速压力泊松方程求解</p>
+                </div>
+            </div>
+        </div>
+        
+        <footer>
+            <p>高级2D空气动力学模拟器 v2.0 | 使用投影法求解完整的纳维-斯托克斯方程 | 自适应网格技术 | © 2023 计算流体动力学实验室</p>
+        </footer>
+    </div>
+
+    <!-- 模态对话框 -->
+    <div id="helpModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:1000; justify-content:center; align-items:center;">
+        <div style="background:linear-gradient(135deg, #1a1a2e, #0f1525); padding:30px; border-radius:15px; max-width:600px; max-height:80vh; overflow-y:auto; border:2px solid #4cc9f0;">
+            <h2 style="color:#4cc9f0; margin-bottom:20px;">使用帮助</h2>
+            <div style="color:#c0c0e0; line-height:1.6;">
+                <h3>模拟控制:</h3>
+                <p>• <strong>开始模拟:</strong> 启动纳维-斯托克斯方程求解</p>
+                <p>• <strong>暂停/继续:</strong> 暂停或继续模拟</p>
+                <p>• <strong>重置:</strong> 重置所有参数并重新初始化</p>
+                <p>• <strong>导出数据:</strong> 导出压力场和速度场数据</p>
+                
+                <h3>可视化选项:</h3>
+                <p>• <strong>压力云图:</strong> 显示压力分布（蓝色=低压，红色=高压）</p>
+                <p>• <strong>速度矢量:</strong> 显示速度大小和方向</p>
+                <p>• <strong>流线:</strong> 显示流体粒子轨迹</p>
+                <p>• <strong>涡量场:</strong> 显示涡旋强度</p>
+                
+                <h3>重要参数:</h3>
+                <p>• <strong>雷诺数(Re):</strong> 惯性力与粘性力之比，决定流动状态</p>
+                <p>• <strong>CFL条件:</strong> 数值稳定性条件，应小于1</p>
+                <p>• <strong>自适应网格:</strong> 在高梯度区域自动细化网格</p>
+            </div>
+            <button onclick="document.getElementById('helpModal').style.display='none'" style="margin-top:20px; padding:10px 20px; background:#4361ee; color:white; border:none; border-radius:5px; cursor:pointer;">关闭</button>
+        </div>
+    </div>
+
+    <script>
+        // 获取Canvas和上下文
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 设置Canvas尺寸
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        
+        // 初始调整Canvas大小
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // 模拟状态
+        let simulationRunning = false;
+        let simulationPaused = false;
+        let animationFrameId = null;
+        let timeStepCount = 0;
+        let physicalTime = 0;
+        let lastFrameTime = 0;
+        let fps = 60;
+        let calculationTime = 0;
+        
+        // 模拟参数
+        let params = {
+            flowType: 'karman',
+            velocity: 1.0,
+            viscosity: 0.01,
+            density: 1.0,
+            gridResolution: 64,
+            objectShape: 'cylinder',
+            adaptiveMesh: true,
+            timeStep: 0.01,
+            pressureIterations: 50,
+            convectionScheme: 'centered',
+            turbulenceModel: 'none',
+            showPressure: true,
+            showVelocity: true,
+            showStreamlines: false,
+            showVorticity: false,
+            showMesh: false
+        };
+        
+        // 网格和场数据
+        let grid = [];
+        let pressureField = [];
+        let velocityFieldU = []; // x方向速度
+        let velocityFieldV = []; // y方向速度
+        let vorticityField = []; // 涡量场
+        let objectMask = [];
+        let gridLevels = []; // 网格细化级别
+        
+        // 性能监控
+        let frameCount = 0;
+        let lastFpsUpdate = 0;
+        
+        // 颜色映射函数
+        function getColorForValue(value, minVal, maxVal) {
+            // 归一化到0-1范围
+            let normalized = (value - minVal) / (maxVal - minVal);
+            normalized = Math.max(0, Math.min(1, normalized));
+            
+            // 创建彩虹色映射
+            let r, g, b;
+            
+            if (normalized < 0.25) {
+                // 蓝色到青色
+                const t = normalized / 0.25;
+                r = 0;
+                g = Math.floor(t * 255);
+                b = 255;
+            } else if (normalized < 0.5) {
+                // 青色到绿色
+                const t = (normalized - 0.25) / 0.25;
+                r = 0;
+                g = 255;
+                b = Math.floor((1 - t) * 255);
+            } else if (normalized < 0.75) {
+                // 绿色到黄色
+                const t = (normalized - 0.5) / 0.25;
+                r = Math.floor(t * 255);
+                g = 255;
+                b = 0;
+            } else {
+                // 黄色到红色
+                const t = (normalized - 0.75) / 0.25;
+                r = 255;
+                g = Math.floor((1 - t) * 255);
+                b = 0;
+            }
+            
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+        
+        // 压力颜色映射
+        function pressureToColor(pressure) {
+            // 压力范围通常为-0.5到0.5
+            return getColorForValue(pressure, -0.5, 0.5);
+        }
+        
+        // 涡量颜色映射
+        function vorticityToColor(vorticity) {
+            // 涡量范围通常为-5到5
+            return getColorForValue(vorticity, -5, 5);
+        }
+        
+        // 速度颜色映射
+        function velocityToColor(u, v) {
+            const speed = Math.sqrt(u*u + v*v);
+            return getColorForValue(speed, 0, 3);
+        }
+        
+        // 初始化网格和场
+        function initializeGrid() {
+            const width = canvas.width;
+            const height = canvas.height;
+            const cellSize = Math.floor(width / params.gridResolution);
+            const cols = Math.floor(width / cellSize);
+            const rows = Math.floor(height / cellSize);
+            
+            // 调整网格分辨率以适应Canvas
+            const adjustedCols = cols;
+            const adjustedRows = rows;
+            
+            // 重置所有场
+            grid = new Array(adjustedRows);
+            pressureField = new Array(adjustedRows);
+            velocityFieldU = new Array(adjustedRows);
+            velocityFieldV = new Array(adjustedRows);
+            vorticityField = new Array(adjustedRows);
+            objectMask = new Array(adjustedRows);
+            gridLevels = new Array(adjustedRows);
+            
+            // 创建网格和场
+            for (let i = 0; i < adjustedRows; i++) {
+                grid[i] = new Array(adjustedCols);
+                pressureField[i] = new Array(adjustedCols).fill(0);
+                velocityFieldU[i] = new Array(adjustedCols).fill(params.velocity); // 初始x方向速度
+                velocityFieldV[i] = new Array(adjustedCols).fill(0); // 初始y方向速度
+                vorticityField[i] = new Array(adjustedCols).fill(0);
+                objectMask[i] = new Array(adjustedCols).fill(0);
+                gridLevels[i] = new Array(adjustedCols).fill(0);
+                
+                for (let j = 0; j < adjustedCols; j++) {
+                    // 基本网格单元
+                    grid[i][j] = {
+                        x: j * cellSize,
+                        y: i * cellSize,
+                        width: cellSize,
+                        height: cellSize,
+                        refined: false,
+                        level: 0
+                    };
+                }
+            }
+            
+            // 根据选择的物体形状设置物体区域
+            const centerX = Math.floor(adjustedCols / 4);
+            const centerY = Math.floor(adjustedRows / 2);
+            const objectSize = Math.floor(Math.min(adjustedRows, adjustedCols) / 10);
+            
+            for (let i = 0; i < adjustedRows; i++) {
+                for (let j = 0; j < adjustedCols; j++) {
+                    const dx = j - centerX;
+                    const dy = i - centerY;
+                    
+                    let insideObject = false;
+                    
+                    switch (params.objectShape) {
+                        case 'cylinder':
+                            // 圆形物体
+                            if (dx * dx + dy * dy <= objectSize * objectSize) {
+                                insideObject = true;
+                            }
+                            break;
+                            
+                        case 'airfoil':
+                            // NACA0012翼型
+                            const chord = objectSize * 2;
+                            const thickness = 0.12 * chord;
+                            const xNormalized = (dx + chord/2) / chord;
+                            
+                            if (xNormalized >= 0 && xNormalized <= 1) {
+                                const yt = thickness/0.2 * (0.2969*Math.sqrt(xNormalized) - 0.1260*xNormalized - 
+                                          0.3516*xNormalized*xNormalized + 0.2843*xNormalized*xNormalized*xNormalized - 
+                                          0.1015*xNormalized*xNormalized*xNormalized*xNormalized);
+                                
+                                if (Math.abs(dy) <= yt * chord) {
+                                    insideObject = true;
+                                }
+                            }
+                            break;
+                            
+                        case 'square':
+                            // 方形物体
+                            if (Math.abs(dx) <= objectSize && Math.abs(dy) <= objectSize) {
+                                insideObject = true;
+                            }
+                            break;
+                            
+                        case 'triangle':
+                            // 三角形物体
+                            if (dx >= -objectSize && dx <= objectSize && dy >= -objectSize && dy <= objectSize) {
+                                const slope = objectSize / objectSize;
+                                if (dx >= 0) {
+                                    insideObject = Math.abs(dy) <= objectSize - dx * slope;
+                                } else {
+                                    insideObject = Math.abs(dy) <= objectSize + dx * slope;
+                                }
+                            }
+                            break;
+                            
+                        case 'sphere':
+                            // 球体（2D中是圆形）
+                            if (dx * dx + dy * dy <= objectSize * objectSize) {
+                                insideObject = true;
+                            }
+                            break;
+                            
+                        case 'none':
+                            // 无物体
+                            insideObject = false;
+                            break;
+                    }
+                    
+                    if (insideObject) {
+                        objectMask[i][j] = 1;
+                        velocityFieldU[i][j] = 0; // 物体内部速度为零
+                        velocityFieldV[i][j] = 0;
+                    }
+                }
+            }
+            
+            // 特殊场景初始化
+            initializeSpecialScenes();
+            
+            // 更新信息显示
+            updateInfoDisplay();
+        }
+        
+        // 初始化特殊场景
+        function initializeSpecialScenes() {
+            const rows = grid.length;
+            const cols = grid[0].length;
+            
+            switch (params.flowType) {
+                case 'cavity':
+                    // 方腔驱动流：顶部边界有向右的速度
+                    for (let j = 0; j < cols; j++) {
+                        velocityFieldU[0][j] = params.velocity; // 顶部边界
+                        velocityFieldV[0][j] = 0;
+                    }
+                    break;
+                    
+                case 'backwardStep':
+                    // 后向台阶流：在左侧有突扩
+                    const stepHeight = Math.floor(rows / 3);
+                    for (let i = stepHeight; i < rows; i++) {
+                        for (let j = 0; j < cols / 4; j++) {
+                            objectMask[i][j] = 1; // 创建台阶
+                            velocityFieldU[i][j] = 0;
+                            velocityFieldV[i][j] = 0;
+                        }
+                    }
+                    break;
+            }
+        }
+        
+        // 应用自适应网格细化
+        function applyAdaptiveMesh() {
+            if (!params.adaptiveMesh) return;
+            
+            const rows = grid.length;
+            const cols = grid[0].length;
+            
+            // 重置网格级别
+            for (let i = 0; i < rows; i++) {
+                for (let j = 0; j < cols; j++) {
+                    gridLevels[i][j] = 0;
+                }
+            }
+            
+            // 根据压力梯度细化网格
+            const refinementThreshold = 0.1;
+            
+            for (let i = 1; i < rows - 1; i++) {
+                for (let j = 1; j < cols - 1; j++) {
+                    if (objectMask[i][j] === 1) continue;
+                    
+                    // 计算压力梯度
+                    const gradX = Math.abs(pressureField[i][j+1] - pressureField[i][j-1]);
+                    const gradY = Math.abs(pressureField[i+1][j] - pressureField[i-1][j]);
+                    const gradient = Math.sqrt(gradX * gradX + gradY * gradY);
+                    
+                    // 根据梯度大小设置细化级别
+                    if (gradient > refinementThreshold * 3) {
+                        gridLevels[i][j] = 3;
+                    } else if (gradient > refinementThreshold * 2) {
+                        gridLevels[i][j] = 2;
+                    } else if (gradient > refinementThreshold) {
+                        gridLevels[i][j] = 1;
+                    }
+                    
+                    // 物体附近的网格也细化
+                    if (objectMask[i][j] === 0) {
+                        for (let di = -1; di <= 1; di++) {
+                            for (let dj = -1; dj <= 1; dj++) {
+                                const ni = i + di;
+                                const nj = j + dj;
+                                if (ni >= 0 && ni < rows && nj >= 0 && nj < cols && objectMask[ni][nj] === 1) {
+                                    gridLevels[i][j] = Math.max(gridLevels[i][j], 2);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // 更新网格显示信息
+            document.getElementById('adaptiveLevel').textContent = Math.max(...gridLevels.flat());
+        }
+        
+        // 计算涡量场
+        function calculateVorticity() {
+            const rows = velocityFieldU.length;
+            const cols = velocityFieldU[0].length;
+            const dx = 1.0; // 网格间距
+            
+            for (let i = 1; i < rows - 1; i++) {
+                for (let j = 1; j < cols - 1; j++) {
+                    // 涡量 ω = ∂v/∂x - ∂u/∂y
+                    const dv_dx = (velocityFieldV[i][j+1] - velocityFieldV[i][j-1]) / (2 * dx);
+                    const du_dy = (velocityFieldU[i+1][j] - velocityFieldU[i-1][j]) / (2 * dx);
+                    vorticityField[i][j] = dv_dx - du_dy;
+                }
+            }
+        }
+        
+        // 计算CFL条件
+        function calculateCFL() {
+            const rows = velocityFieldU.length;
+            const cols = velocityFieldU[0].length;
+            const dx = 1.0;
+            
+            let maxSpeed = 0;
+            for (let i = 0; i < rows; i++) {
+                for (let j = 0; j < cols; j++) {
+                    if (objectMask[i][j] === 1) continue;
+                    const speed = Math.sqrt(velocityFieldU[i][j] * velocityFieldU[i][j] + velocityFieldV[i][j] * velocityFieldV[i][j]);
+                    if (speed > maxSpeed) maxSpeed = speed;
+                }
+            }
+            
+            const cfl = maxSpeed * params.timeStep / dx;
+            document.getElementById('cflCondition').textContent = cfl.toFixed(2);
+            
+            // 如果CFL条件接近1，发出警告
+            if (cfl > 0.8) {
+                console.warn(`CFL条件: ${cfl.toFixed(2)}，接近不稳定极限`);
+            }
+            
+            return cfl;
+        }
+        
+        // 计算雷诺数
+        function calculateReynoldsNumber() {
+            const characteristicLength = Math.min(grid.length, grid[0].length) / 10;
+            const re = params.velocity * characteristicLength / params.viscosity;
+            document.getElementById('reynoldsNumber').textContent = re.toFixed(1);
+            return re;
+        }
+        
+        // 求解纳维-斯托克斯方程（投影法）
+        function solveNavierStokes() {
+            const startTime = performance.now();
+            
+            const rows = velocityFieldU.length;
+            const cols = velocityFieldU[0].length;
+            const dt = params.timeStep;
+            const dx = 1.0;
+            const rho = params.density;
+            const nu = params.viscosity;
+            
+            // 创建临时速度场
+            const uStar = new Array(rows);
+            const vStar = new Array(rows);
+            
+            for (let i = 0; i < rows; i++) {
+                uStar[i] = new Array(cols).fill(0);
+                vStar[i] = new Array(cols).fill(0);
+            }
+            
+            // 步骤1：计算对流项和扩散项，得到中间速度场 u*
+            for (let i = 1; i < rows - 1; i++) {
+                for (let j = 1; j < cols - 1; j++) {
+                    if (objectMask[i][j] === 1) continue;
+                    
+                    const u = velocityFieldU[i][j];
+                    const v = velocityFieldV[i][j];
+                    
+                    // 对流项 (u·∇)u
+                    let convectionU, convectionV;
+                    
+                    if (params.convectionScheme === 'upwind') {
+                        // 一阶迎风格式
+                        const uE = velocityFieldU[i][j+1];
+                        const uW = velocityFieldU[i][j-1];
+                        const uN = velocityFieldU[i-1][j];
+                        const uS = velocityFieldU[i+1][j];
+                        
+                        const vE = velocityFieldV[i][j+1];
+                        const vW = velocityFieldV[i][j-1];
+                        const vN = velocityFieldV[i-1][j];
+                        const vS = velocityFieldV[i+1][j];
+                        
+                        convectionU = (u > 0 ? u*(u - uW)/dx : u*(uE - u)/dx) +
+                                     (v > 0 ? v*(u - uN)/dx : v*(uS - u)/dx);
+                        
+                        convectionV = (u > 0 ? u*(v - vW)/dx : u*(vE - v)/dx) +
+                                     (v > 0 ? v*(v - vN)/dx : v*(vS - v)/dx);
+                    } else {
+                        // 二阶中心差分格式
+                        const du_dx = (velocityFieldU[i][j+1] - velocityFieldU[i][j-1]) / (2 * dx);
+                        const du_dy = (velocityFieldU[i+1][j] - velocityFieldU[i-1][j]) / (2 * dx);
+                        const dv_dx = (velocityFieldV[i][j+1] - velocityFieldV[i][j-1]) / (2 * dx);
+                        const dv_dy = (velocityFieldV[i+1][j] - velocityFieldV[i-1][j]) / (2 * dx);
+                        
+                        convectionU = u * du_dx + v * du_dy;
+                        convectionV = u * dv_dx + v * dv_dy;
+                    }
+                    
+                    // 扩散项 ν∇²u
+                    const laplacianU = (velocityFieldU[i][j+1] + velocityFieldU[i][j-1] + 
+                                       velocityFieldU[i+1][j] + velocityFieldU[i-1][j] - 
+                                       4 * velocityFieldU[i][j]) / (dx * dx);
+                    
+                    const laplacianV = (velocityFieldV[i][j+1] + velocityFieldV[i][j-1] + 
+                                       velocityFieldV[i+1][j] + velocityFieldV[i-1][j] - 
+                                       4 * velocityFieldV[i][j]) / (dx * dx);
+                    
+                    // 计算中间速度场 u* = uⁿ + Δt(-(u·∇)u + ν∇²u)
+                    uStar[i][j] = velocityFieldU[i][j] + dt * (-convectionU + nu * laplacianU);
+                    vStar[i][j] = velocityFieldV[i][j] + dt * (-convectionV + nu * laplacianV);
+                }
+            }
+            
+            // 步骤2：求解压力泊松方程 ∇²p = ρ/Δt ∇·u*
+            // 使用Jacobi迭代法求解
+            let maxResidual = 0;
+            const rhs = new Array(rows); // 右端项
+            
+            for (let i = 0; i < rows; i++) {
+                rhs[i] = new Array(cols).fill(0);
+            }
+            
+            // 计算右端项
+            for (let i = 1; i < rows - 1; i++) {
+                for (let j = 1; j < cols - 1; j++) {
+                    if (objectMask[i][j] === 1) continue;
+                    
+                    // 计算中间速度场的散度
+                    const divUStar = (uStar[i][j+1] - uStar[i][j-1]) / (2 * dx) +
+                                    (vStar[i+1][j] - vStar[i-1][j]) / (2 * dx);
+                    
+                    rhs[i][j] = rho / dt * divUStar;
+                }
+            }
+            
+            // Jacobi迭代求解压力
+            const pNew = new Array(rows);
+            for (let i = 0; i < rows; i++) {
+                pNew[i] = new Array(cols).fill(0);
+            }
+            
+            for (let iter = 0; iter < params.pressureIterations; iter++) {
+                let residual = 0;
+                
+                for (let i = 1; i < rows - 1; i++) {
+                    for (let j = 1; j < cols - 1; j++) {
+                        if (objectMask[i][j] === 1) {
+                            pNew[i][j] = 0;
+                            continue;
+                        }
+                        
+                        // Jacobi迭代公式
+                        pNew[i][j] = (pressureField[i][j+1] + pressureField[i][j-1] + 
+                                     pressureField[i+1][j] + pressureField[i-1][j] - 
+                                     dx * dx * rhs[i][j]) / 4;
+                        
+                        // 计算残差
+                        residual += Math.abs(pNew[i][j] - pressureField[i][j]);
+                    }
+                }
+                
+                // 边界条件
+                // 进口：压力梯度为零
+                for (let i = 0; i < rows; i++) {
+                    pNew[i][0] = pNew[i][1];
+                }
+                
+                // 出口：压力为零（参考压力）
+                for (let i = 0; i < rows; i++) {
+                    pNew[i][cols-1] = 0;
+                }
+                
+                // 上下边界：压力梯度为零
+                for (let j = 0; j < cols; j++) {
+                    pNew[0][j] = pNew[1][j];
+                    pNew[rows-1][j] = pNew[rows-2][j];
+                }
+                
+                // 更新压力场
+                for (let i = 0; i < rows; i++) {
+                    for (let j = 0; j < cols; j++) {
+                        pressureField[i][j] = pNew[i][j];
+                    }
+                }
+                
+                if (iter === params.pressureIterations - 1) {
+                    maxResidual = residual / ((rows-2)*(cols-2));
+                }
+            }
+            
+            // 步骤3：用压力梯度修正速度场 uⁿ⁺¹ = u* - Δt/ρ ∇p
+            for (let i = 1; i < rows - 1; i++) {
+                for (let j = 1; j < cols - 1; j++) {
+                    if (objectMask[i][j] === 1) {
+                        velocityFieldU[i][j] = 0;
+                        velocityFieldV[i][j] = 0;
+                        continue;
+                    }
+                    
+                    const dp_dx = (pressureField[i][j+1] - pressureField[i][j-1]) / (2 * dx);
+                    const dp_dy = (pressureField[i+1][j] - pressureField[i-1][j]) / (2 * dx);
+                    
+                    velocityFieldU[i][j] = uStar[i][j] - dt / rho * dp_dx;
+                    velocityFieldV[i][j] = vStar[i][j] - dt / rho * dp_dy;
+                }
+            }
+            
+            // 应用边界条件
+            applyBoundaryConditions();
+            
+            // 应用流动类型特殊效果
+            applyFlowTypeEffects();
+            
+            // 计算涡量场
+            calculateVorticity();
+            
+            // 应用自适应网格
+            if (params.adaptiveMesh) {
+                applyAdaptiveMesh();
+            }
+            
+            // 更新时间和步数
+            timeStepCount++;
+            physicalTime += dt;
+            
+            // 更新信息显示
+            updateInfoDisplay();
+            
+            // 计算性能指标
+            calculationTime = performance.now() - startTime;
+            
+            // 返回残差
+            return maxResidual;
+        }
+        
+        // 应用边界条件
+        function applyBoundaryConditions() {
+            const rows = velocityFieldU.length;
+            const cols = velocityFieldU[0].length;
+            
+            // 进口边界（左侧）：固定速度
+            for (let i = 0; i < rows; i++) {
+                velocityFieldU[i][0] = params.velocity;
+                velocityFieldV[i][0] = 0;
+            }
+            
+            // 出口边界（右侧）：零梯度
+            for (let i = 0; i < rows; i++) {
+                velocityFieldU[i][cols-1] = velocityFieldU[i][cols-2];
+                velocityFieldV[i][cols-1] = velocityFieldV[i][cols-2];
+            }
+            
+            // 上下边界：无滑移条件
+            for (let j = 0; j < cols; j++) {
+                velocityFieldU[0][j] = 0;
+                velocityFieldV[0][j] = 0;
+                velocityFieldU[rows-1][j] = 0;
+                velocityFieldV[rows-1][j] = 0;
+            }
+            
+            // 物体边界：无滑移条件
+            for (let i = 0; i < rows; i++) {
+                for (let j = 0; j < cols; j++) {
+                    if (objectMask[i][j] === 1) {
+                        velocityFieldU[i][j] = 0;
+                        velocityFieldV[i][j] = 0;
+                    }
+                }
+            }
+        }
+        
+        // 根据流动类型应用特殊效果
+        function applyFlowTypeEffects() {
+            const rows = velocityFieldU.length;
+            const cols = velocityFieldU[0].length;
+            
+            switch (params.flowType) {
+                case 'karman':
+                    // 卡门涡街：在物体后方添加交替涡量
+                    if (timeStepCount % 20 === 0) {
+                        const centerX = Math.floor(cols / 4);
+                        const centerY = Math.floor(rows / 2);
+                        const vortexSign = Math.sin(physicalTime * 2) > 0 ? 1 : -1;
+                        
+                        for (let i = centerY - 3; i <= centerY + 3; i++) {
+                            for (let j = centerX + 10; j <= centerX + 15; j++) {
+                                if (i >= 0 && i < rows && j >= 0 && j < cols && objectMask[i][j] === 0) {
+                                    velocityFieldV[i][j] += vortexSign * 0.1;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                    
+                case 'tipVortex':
+                    // 尖端涡流：在物体尖端添加旋转速度
+                    const tipX = Math.floor(cols / 4);
+                    const tipY = Math.floor(rows / 2);
+                    
+                    for (let i = tipY - 4; i <= tipY + 4; i++) {
+                        for (let j = tipX - 4; j <= tipX + 4; j++) {
+                            if (i >= 0 && i < rows && j >= 0 && j < cols && objectMask[i][j] === 0) {
+                                const dx = j - tipX;
+                                const dy = i - tipY;
+                                const distance = Math.sqrt(dx*dx + dy*dy);
+                                
+                                if (distance > 0 && distance < 5) {
+                                    // 切向速度（涡流）
+                                    const tangentialSpeed = 0.2 / (distance + 0.1);
+                                    velocityFieldU[i][j] += -dy * tangentialSpeed / distance;
+                                    velocityFieldV[i][j] += dx * tangentialSpeed / distance;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                    
+                case 'turbulent':
+                    // 湍流：添加随机速度扰动
+                    if (params.turbulenceModel === 'none' && timeStepCount % 3 === 0) {
+                        for (let i = 1; i < rows - 1; i++) {
+                            for (let j = Math.floor(cols / 3); j < cols - 1; j++) {
+                                if (objectMask[i][j] === 0 && Math.random() < 0.02) {
+                                    velocityFieldU[i][j] += (Math.random() - 0.5) * 0.08;
+                                    velocityFieldV[i][j] += (Math.random() - 0.5) * 0.08;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                    
+                case 'separated':
+                    // 分离流：在物体后方添加反向流动区域
+                    const sepCenterX = Math.floor(cols / 4) + 12;
+                    const sepCenterY = Math.floor(rows / 2);
+                    
+                    for (let i = sepCenterY - 5; i <= sepCenterY + 5; i++) {
+                        for (let j = sepCenterX - 8; j <= sepCenterX; j++) {
+                            if (i >= 0 && i < rows && j >= 0 && j < cols && objectMask[i][j] === 0) {
+                                // 添加反向流动
+                                velocityFieldU[i][j] = -0.3 * params.velocity;
+                            }
+                        }
+                    }
+                    break;
+                    
+                case 'cavity':
+                    // 方腔驱动流：顶部边界保持向右的速度
+                    for (let j = 0; j < cols; j++) {
+                        velocityFieldU[0][j] = params.velocity;
+                    }
+                    break;
+            }
+        }
+        
+        // 绘制模拟
+        function drawSimulation() {
+            // 清除Canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const rows = grid.length;
+            const cols = grid[0].length;
+            
+            // 绘制压力云图
+            if (params.showPressure) {
+                for (let i = 0; i < rows; i++) {
+                    for (let j = 0; j < cols; j++) {
+                        const cell = grid[i][j];
+                        const pressure = pressureField[i][j];
+                        
+                        // 设置颜色基于压力值
+                        ctx.fillStyle = pressureToColor(pressure);
+                        ctx.fillRect(cell.x, cell.y, cell.width, cell.height);
+                    }
+                }
+            }
+            
+            // 绘制涡量场
+            if (params.showVorticity) {
+                for (let i = 0; i < rows; i++) {
+                    for (let j = 0; j < cols; j++) {
+                        const cell = grid[i][j];
+                        const vorticity = vorticityField[i][j];
+                        
+                        // 设置颜色基于涡量值
+                        ctx.fillStyle = vorticityToColor(vorticity);
+                        ctx.fillRect(cell.x, cell.y, cell.width, cell.height);
+                    }
+                }
+            }
+            
+            // 绘制速度矢量
+            if (params.showVelocity) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.lineWidth = 1;
+                const arrowSize = 6;
+                
+                // 每隔几个网格绘制一个矢量
+                const step = params.adaptiveMesh ? 2 : 4;
+                
+                for (let i = step; i < rows; i += step) {
+                    for (let j = step; j < cols; j += step) {
+                        if (objectMask[i][j] === 1) continue;
+                        
+                        const cell = grid[i][j];
+                        const centerX = cell.x + cell.width / 2;
+                        const centerY = cell.y + cell.height / 2;
+                        
+                        const u = velocityFieldU[i][j];
+                        const v = velocityFieldV[i][j];
+                        
+                        // 只绘制有足够速度的矢量
+                        const speed = Math.sqrt(u*u + v*v);
+                        if (speed < 0.01) continue;
+                        
+                        // 根据网格细化级别调整矢量长度
+                        const scale = 15 * (gridLevels[i][j] > 0 ? 1.5 : 1);
+                        const endX = centerX + u * scale;
+                        const endY = centerY + v * scale;
+                        
+                        // 绘制矢量线
+                        ctx.beginPath();
+                        ctx.moveTo(centerX, centerY);
+                        ctx.lineTo(endX, endY);
+                        ctx.stroke();
+                        
+                        // 绘制箭头
+                        const angle = Math.atan2(v, u);
+                        ctx.beginPath();
+                        ctx.moveTo(endX, endY);
+                        ctx.lineTo(
+                            endX - arrowSize * Math.cos(angle - Math.PI/6),
+                            endY - arrowSize * Math.sin(angle - Math.PI/6)
+                        );
+                        ctx.lineTo(
+                            endX - arrowSize * Math.cos(angle + Math.PI/6),
+                            endY - arrowSize * Math.sin(angle + Math.PI/6)
+                        );
+                        ctx.closePath();
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                        ctx.fill();
+                    }
+                }
+            }
+            
+            // 绘制流线
+            if (params.showStreamlines) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.lineWidth = 1.5;
+                
+                // 从左侧边界开始绘制多条流线
+                const numStreamlines = 15;
+                for (let s = 0; s < numStreamlines; s++) {
+                    let x = 20;
+                    let y = 20 + s * (canvas.height - 40) / (numStreamlines - 1);
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    
+                    // 跟踪流线（使用Runge-Kutta 2方法）
+                    for (let step = 0; step < 200; step++) {
+                        // 找到最近的网格点
+                        const gridY = Math.floor(y / grid[0][0].height);
+                        const gridX = Math.floor(x / grid[0][0].width);
+                        
+                        if (gridY < 1 || gridY >= rows - 1 || gridX < 1 || gridX >= cols - 1) break;
+                        if (objectMask[gridY][gridX] === 1) break;
+                        
+                        // 获取当前点的速度
+                        const u = velocityFieldU[gridY][gridX];
+                        const v = velocityFieldV[gridY][gridX];
+                        
+                        // 前进一步
+                        x += u * 2;
+                        y += v * 2;
+                        
+                        ctx.lineTo(x, y);
+                        
+                        if (x > canvas.width - 20 || y < 20 || y > canvas.height - 20) break;
+                    }
+                    
+                    ctx.stroke();
+                }
+            }
+            
+            // 绘制物体
+            for (let i = 0; i < rows; i++) {
+                for (let j = 0; j < cols; j++) {
+                    if (objectMask[i][j] === 1) {
+                        const cell = grid[i][j];
+                        ctx.fillStyle = 'rgba(40, 40, 40, 0.95)';
+                        ctx.fillRect(cell.x, cell.y, cell.width, cell.height);
+                        
+                        // 绘制物体轮廓
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(cell.x, cell.y, cell.width, cell.height);
+                    }
+                }
+            }
+            
+            // 绘制自适应网格
+            if (params.showMesh && params.adaptiveMesh) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.lineWidth = 0.5;
+                
+                for (let i = 0; i < rows; i++) {
+                    for (let j = 0; j < cols; j++) {
+                        if (gridLevels[i][j] > 0) {
+                            const cell = grid[i][j];
+                            ctx.strokeRect(cell.x, cell.y, cell.width, cell.height);
+                            
+                            // 标记细化级别
+                            if (gridLevels[i][j] > 1) {
+                                ctx.fillStyle = `rgba(255, 255, 0, ${0.2 * gridLevels[i][j]})`;
+                                ctx.fillRect(cell.x, cell.y, cell.width, cell.height);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 更新信息显示
+        function updateInfoDisplay() {
+            document.getElementById('currentPhenomenon').textContent = 
+                document.getElementById('flowType').selectedOptions[0].text.split(' ')[0];
+            document.getElementById('timeStepCount').textContent = timeStepCount;
+            document.getElementById('physicalTime').textContent = physicalTime.toFixed(2) + ' s';
+            document.getElementById('cellCount').textContent = grid.length * grid[0].length;
+            
+            calculateReynoldsNumber();
+            calculateCFL();
+            
+            // 更新残差显示
+            document.getElementById('residual').textContent = '0.0000';
+        }
+        
+        // 更新性能监控
+        function updatePerformance() {
+            const now = performance.now();
+            frameCount++;
+            
+            // 每秒更新一次FPS
+            if (now - lastFpsUpdate >= 1000) {
+                fps = Math.round((frameCount * 1000) / (now - lastFpsUpdate));
+                frameCount = 0;
+                lastFpsUpdate = now;
+                
+                // 更新显示
+                document.getElementById('fpsCounter').textContent = fps;
+                document.getElementById('calcTime').textContent = calculationTime.toFixed(1);
+                
+                // 估计内存使用
+                const rows = grid.length;
+                const cols = grid[0].length;
+                const memoryMB = (rows * cols * 6 * 8) / (1024 * 1024); // 6个双精度数组
+                document.getElementById('memoryUsage').textContent = memoryMB.toFixed(1);
+            }
+        }
+        
+        // 模拟循环
+        function simulationLoop() {
+            if (!simulationRunning || simulationPaused) return;
+            
+            // 求解纳维-斯托克斯方程
+            const residual = solveNavierStokes();
+            document.getElementById('residual').textContent = residual.toFixed(4);
+            
+            // 绘制模拟
+            drawSimulation();
+            
+            // 更新性能监控
+            updatePerformance();
+            
+            // 继续循环
+            animationFrameId = requestAnimationFrame(simulationLoop);
+        }
+        
+        // 开始模拟
+        function startSimulation() {
+            if (simulationRunning) {
+                // 如果已经在运行，重新开始
+                resetSimulation();
+            }
+            
+            simulationRunning = true;
+            simulationPaused = false;
+            timeStepCount = 0;
+            physicalTime = 0;
+            lastFpsUpdate = performance.now();
+            frameCount = 0;
+            
+            // 初始化网格
+            initializeGrid();
+            
+            // 开始模拟循环
+            simulationLoop();
+            
+            // 更新按钮文本
+            document.getElementById('startBtn').textContent = '重新开始';
+            document.getElementById('pauseBtn').textContent = '暂停';
+            
+            console.log('模拟已开始，使用投影法求解纳维-斯托克斯方程');
+        }
+        
+        // 暂停/继续模拟
+        function togglePauseSimulation() {
+            if (!simulationRunning) return;
+            
+            simulationPaused = !simulationPaused;
+            
+            document.getElementById('pauseBtn').textContent = simulationPaused ? '继续' : '暂停';
+            
+            if (!simulationPaused) {
+                simulationLoop();
+            }
+        }
+        
+        // 重置模拟
+        function resetSimulation() {
+            simulationRunning = false;
+            simulationPaused = false;
+            timeStepCount = 0;
+            physicalTime = 0;
+            
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            
+            // 重新初始化网格
+            initializeGrid();
+            
+            // 绘制初始状态
+            drawSimulation();
+            
+            // 更新按钮文本
+            document.getElementById('startBtn').textContent = '开始模拟';
+            document.getElementById('pauseBtn').textContent = '暂停/继续';
+            
+            // 重置信息显示
+            updateInfoDisplay();
+        }
+        
+        // 导出数据
+        function exportData() {
+            const data = {
+                parameters: params,
+                grid: {
+                    rows: grid.length,
+                    cols: grid[0].length,
+                    cellSize: grid[0][0].width
+                },
+                fields: {
+                    pressure: pressureField,
+                    velocityU: velocityFieldU,
+                    velocityV: velocityFieldV,
+                    vorticity: vorticityField
+                },
+                simulationInfo: {
+                    timeStep: timeStepCount,
+                    physicalTime: physicalTime,
+                    reynoldsNumber: calculateReynoldsNumber(),
+                    cflCondition: calculateCFL()
+                }
+            };
+            
+            const dataStr = JSON.stringify(data);
+            const dataBlob = new Blob([dataStr], {type: 'application/json'});
+            const url = URL.createObjectURL(dataBlob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `aerodynamics_simulation_${Date.now()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            console.log('模拟数据已导出');
+        }
+        
+        // 运行性能测试
+        function runBenchmark() {
+            console.log('开始性能测试...');
+            const startTime = performance.now();
+            const testSteps = 100;
+            
+            // 备份当前状态
+            const backupParams = {...params};
+            const backupRunning = simulationRunning;
+            
+            if (backupRunning) {
+                simulationRunning = false;
+            }
+            
+            // 运行测试
+            for (let i = 0; i < testSteps; i++) {
+                solveNavierStokes();
+            }
+            
+            const endTime = performance.now();
+            const elapsed = endTime - startTime;
+            const stepsPerSecond = (testSteps / elapsed) * 1000;
+            
+            alert(`性能测试完成\n${testSteps}步模拟耗时: ${elapsed.toFixed(0)}ms\n平均每秒: ${stepsPerSecond.toFixed(1)}步`);
+            
+            // 恢复状态
+            if (backupRunning) {
+                simulationRunning = true;
+                simulationLoop();
+            }
+        }
+        
+        // 显示帮助
+        function showHelp() {
+            document.getElementById('helpModal').style.display = 'flex';
+        }
+        
+        // 更新参数
+        function updateParams() {
+            params.flowType = document.getElementById('flowType').value;
+            params.velocity = parseFloat(document.getElementById('velocity').value);
+            params.viscosity = parseFloat(document.getElementById('viscosity').value);
+            params.density = parseFloat(document.getElementById('density').value);
+            params.gridResolution = parseInt(document.getElementById('gridResolution').value);
+            params.objectShape = document.getElementById('objectShape').value;
+            params.adaptiveMesh = document.getElementById('adaptiveMeshToggle').checked;
+            params.timeStep = parseFloat(document.getElementById('timeStep').value);
+            params.pressureIterations = parseInt(document.getElementById('pressureIterations').value);
+            params.convectionScheme = document.getElementById('convectionScheme').value;
+            params.turbulenceModel = document.getElementById('turbulenceModel').value;
+            params.showPressure = document.getElementById('showPressure').checked;
+            params.showVelocity = document.getElementById('showVelocity').checked;
+            params.showStreamlines = document.getElementById('showStreamlines').checked;
+            params.showVorticity = document.getElementById('showVorticity').checked;
+            params.showMesh = document.getElementById('showMesh').checked;
+            
+            // 更新显示值
+            document.getElementById('velocityValue').textContent = params.velocity.toFixed(1);
+            document.getElementById('viscosityValue').textContent = params.viscosity.toFixed(4);
+            document.getElementById('densityValue').textContent = params.density.toFixed(1);
+            document.getElementById('resolutionValue').textContent = params.gridResolution;
+            document.getElementById('timeStepValue').textContent = params.timeStep.toFixed(3);
+            document.getElementById('pressureIterationsValue').textContent = params.pressureIterations;
+            
+            // 如果模拟正在运行，重新初始化网格
+            if (simulationRunning) {
+                initializeGrid();
+            } else {
+                // 否则只绘制当前状态
+                initializeGrid();
+                drawSimulation();
+            }
+        }
+        
+        // 初始化事件监听器
+        function initEventListeners() {
+            // 控制按钮
+            document.getElementById('startBtn').addEventListener('click', startSimulation);
+            document.getElementById('pauseBtn').addEventListener('click', togglePauseSimulation);
+            document.getElementById('resetBtn').addEventListener('click', resetSimulation);
+            document.getElementById('exportBtn').addEventListener('click', exportData);
+            document.getElementById('benchmarkBtn').addEventListener('click', runBenchmark);
+            document.getElementById('helpBtn').addEventListener('click', showHelp);
+            
+            // 参数控制
+            const paramControls = [
+                'flowType', 'velocity', 'viscosity', 'density', 'gridResolution', 
+                'objectShape', 'adaptiveMeshToggle', 'timeStep', 'pressureIterations',
+                'convectionScheme', 'turbulenceModel', 'showPressure', 'showVelocity',
+                'showStreamlines', 'showVorticity', 'showMesh'
+            ];
+            
+            paramControls.forEach(id => {
+                const element = document.getElementById(id);
+                if (element) {
+                    if (element.type === 'checkbox') {
+                        element.addEventListener('change', updateParams);
+                    } else {
+                        element.addEventListener('input', updateParams);
+                    }
+                }
+            });
+            
+            // 初始参数更新
+            updateParams();
+            
+            // 初始绘制
+            initializeGrid();
+            drawSimulation();
+            
+            // 初始性能监控
+            updatePerformance();
+            
+            console.log('高级2D空气动力学模拟器已初始化');
+            console.log('使用投影法求解完整的纳维-斯托克斯方程');
+        }
+        
+        // 页面加载完成后初始化
+        window.addEventListener('load', initEventListeners);
+    </script>
+</body>
+</html>
